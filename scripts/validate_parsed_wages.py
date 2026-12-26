@@ -14,6 +14,7 @@ Exit 1 if any hard rule fails (pipeline should stop).
 
 from __future__ import annotations
 
+import argparse
 import csv
 import os
 import sys
@@ -27,6 +28,16 @@ from wage_parse import parse_wage_float
 
 CSV_PATH = os.path.join(PROJECT_DIR, "parsed_output.csv")
 MAX_SAMPLES = 35
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Validate wage fields in a parsed LCA CSV.")
+    parser.add_argument(
+        "--csv",
+        default=CSV_PATH,
+        help="Path to parsed CSV (default: parsed_output.csv in repo root)",
+    )
+    return parser.parse_args()
 
 # ANSI (bold red / yellow / cyan / reset)
 R = "\033[1;31m"
@@ -51,8 +62,10 @@ def finite_positive(n: float | None) -> bool:
 
 
 def main() -> int:
-    if not os.path.isfile(CSV_PATH):
-        print(paint(f"ERROR: {CSV_PATH} not found.", R), file=sys.stderr)
+    args = parse_args()
+    csv_path = args.csv if os.path.isabs(args.csv) else os.path.join(PROJECT_DIR, args.csv)
+    if not os.path.isfile(csv_path):
+        print(paint(f"ERROR: {csv_path} not found.", R), file=sys.stderr)
         return 1
 
     bad_from: list[tuple[str, str, str, str]] = []  # case, reason, raw, employer
@@ -61,7 +74,7 @@ def main() -> int:
     pw_blank: list[tuple[str, str]] = []
 
     total = 0
-    with open(CSV_PATH, newline="", encoding="utf-8", errors="replace") as f:
+    with open(csv_path, newline="", encoding="utf-8", errors="replace") as f:
         reader = csv.DictReader(f)
         required = {"CASE_NUMBER", "WAGE_RATE_OF_PAY_FROM", "PREVAILING_WAGE"}
         if not required.issubset(set(reader.fieldnames or [])):
@@ -110,7 +123,7 @@ def main() -> int:
     line = "█" * 72
     print("")
     print(paint(line, C))
-    print(paint("  DATA QUALITY — WAGE FIELDS (parsed_output.csv)", C))
+    print(paint(f"  DATA QUALITY — WAGE FIELDS ({os.path.basename(csv_path)})", C))
     print(paint(line, C))
     print(f"  Total data rows scanned: {total:,}")
     print(f"  {paint('WAGE_RATE_OF_PAY_FROM', Y)} invalid: {len(bad_from):,}")

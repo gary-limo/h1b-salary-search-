@@ -1,3 +1,4 @@
+import argparse
 import json
 import os
 import re
@@ -18,6 +19,9 @@ source_files = [
     os.path.join(PROJECT_DIR, 'LCA_Disclosure_Data_FY2025_Q3.xlsx'),
     os.path.join(PROJECT_DIR, 'LCA_Disclosure_Data_FY2025_Q4.xlsx'),
     os.path.join(PROJECT_DIR, 'LCA_Disclosure_Data_FY2026_Q1.xlsx'),
+    os.path.join(PROJECT_DIR, 'LCA_Disclosure_Data_FY2026_Q2.xlsx'),
+    os.path.join(PROJECT_DIR, 'LCA_Disclosure_Data_FY2026_Q3.xlsx'),
+    os.path.join(PROJECT_DIR, 'LCA_Disclosure_Data_FY2026_Q4.xlsx'),
 ]
 
 target_file = os.path.join(PROJECT_DIR, 'parsed_output.csv')
@@ -322,6 +326,42 @@ def clean_job_title_noise(title):
     text = re.sub(r'\s+', ' ', text).strip()
     return text
 
+
+def parse_cli_args():
+    parser = argparse.ArgumentParser(description="Parse LCA Excel disclosure files into a CSV.")
+    parser.add_argument(
+        "--sources",
+        nargs="+",
+        help="Excel files to parse. Defaults to FY2025 Q1 through FY2026 Q4.",
+    )
+    parser.add_argument(
+        "--output",
+        help="Output CSV path. Defaults to parsed_output.csv in the repo root.",
+    )
+    parser.add_argument(
+        "--log-prefix",
+        default="",
+        help="Optional prefix for job/employer change logs under input-docs/.",
+    )
+    return parser.parse_args()
+
+
+cli_args = parse_cli_args()
+if cli_args.sources:
+    source_files = [
+        src if os.path.isabs(src) else os.path.join(PROJECT_DIR, src)
+        for src in cli_args.sources
+    ]
+if cli_args.output:
+    target_file = (
+        cli_args.output
+        if os.path.isabs(cli_args.output)
+        else os.path.join(PROJECT_DIR, cli_args.output)
+    )
+if cli_args.log_prefix:
+    prefix = cli_args.log_prefix.strip().rstrip("_") + "_"
+    JOB_TITLE_CHANGES_LOG = os.path.join(INPUT_DOCS_DIR, f"{prefix}job_title_changes.json")
+    EMPLOYER_NAME_CHANGES_LOG = os.path.join(INPUT_DOCS_DIR, f"{prefix}employer_name_changes.json")
 
 start_time = time.perf_counter()
 
