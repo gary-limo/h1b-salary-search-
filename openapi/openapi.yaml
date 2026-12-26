@@ -44,7 +44,9 @@ paths:
         `job_title` matches with `LIKE '%pattern%'` after lowercasing the query (wildcards in the
         query are escaped). Otherwise `job_title` uses exact normalized equality. Pagination: `page` 1–10000, `pageSize` 1–100 (default 100).
         Unknown `sort` falls back to `wage_rate_of_pay_from`; `dir` is **ASC** or **DESC**
-        (default **DESC**).
+        (default **DESC**). Optional `year` restricts rows by employment
+        `begin_date` year. Pass one year or a comma-separated list such as
+        `2024,2026`. Omit `year`, or pass `all`, to return every year.
       parameters:
         - $ref: "#/components/parameters/EmployerQuery"
         - $ref: "#/components/parameters/JobQuery"
@@ -54,6 +56,7 @@ paths:
         - $ref: "#/components/parameters/SortQuery"
         - $ref: "#/components/parameters/DirQuery"
         - $ref: "#/components/parameters/JobMatchQuery"
+        - $ref: "#/components/parameters/YearQuery"
       responses:
         "200":
           description: Search results
@@ -138,6 +141,39 @@ paths:
                 loadFailed:
                   value:
                     error: Failed to load record.
+
+  /api/years:
+    get:
+      tags: [Search]
+      operationId: listBeginYears
+      summary: Distinct employment start years
+      description: |
+        Returns distinct calendar years from `h1b_wages.begin_date`, newest first.
+        Used by the homepage year chips.
+      responses:
+        "200":
+          description: Distinct begin-date years
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [years]
+                properties:
+                  years:
+                    type: array
+                    items:
+                      type: string
+                      example: "2026"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "405":
+          $ref: "#/components/responses/MethodNotAllowed"
+        "500":
+          description: Database or internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
 
   /api/suggest:
     get:
@@ -238,6 +274,16 @@ components:
         type: string
         enum: [ASC, DESC]
         default: DESC
+    YearQuery:
+      name: year
+      in: query
+      description: |
+        Optional employment-year filter on `begin_date`. One year (`2026`) or a
+        comma-separated list (`2024,2026`). `all`, `both`, or omitted returns every year.
+      schema:
+        type: string
+        default: all
+        example: "2024,2026"
     JobMatchQuery:
       name: job_match
       in: query

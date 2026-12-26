@@ -667,6 +667,9 @@ export default {
       if (url.pathname === "/api/search") {
         return handleSearch(url.searchParams, env.DB, cors, env, ctx, request);
       }
+      if (url.pathname === "/api/years") {
+        return handleBeginYears(env.DB, cors);
+      }
       if (url.pathname === "/api/record") {
         return handleRecord(url.searchParams, env.DB, cors);
       }
@@ -727,8 +730,71 @@ function searchCacheVersion(env) {
   return s || "1";
 }
 
-function buildSearchCacheKey(version, employer, job, location, sort, dir, page, pageSize, jobMatch) {
-  return `search:v${version}:${employer}:${job}:${location}:${sort}:${dir}:${page}:${pageSize}:${jobMatch}`;
+function buildSearchCacheKey(version, employer, job, location, sort, dir, page, pageSize, jobMatch, year) {
+  return `search:v${version}:${employer}:${job}:${location}:${sort}:${dir}:${page}:${pageSize}:${jobMatch}:${year || "all"}`;
+}
+
+const YEAR_TOKEN_RE = /^(19|20)\d{2}$/;
+let beginYearsCache = null;
+let beginYearsFetchedAt = 0;
+const BEGIN_YEARS_CACHE_TTL_MS = 60 * 60 * 1000;
+
+/** Optional year filter on employment begin_date. Empty / all / both = no filter. */
+function resolvedSearchYears(params) {
+  const raw = (params.get("year") || params.get("years") || "").trim().toLowerCase();
+  if (!raw || raw === "all" || raw === "both") return [];
+  const years = [];
+  for (const part of raw.split(",")) {
+    const token = part.trim();
+    if (!YEAR_TOKEN_RE.test(token)) continue;
+    if (!years.includes(token)) years.push(token);
+  }
+  years.sort();
+  return years;
+}
+
+function yearsCacheKey(years) {
+  return years.length ? years.join(",") : "all";
+}
+
+function beginDateYearClause(years) {
+  if (!years.length) return null;
+  const parts = [];
+  const bindings = [];
+  for (const year of years) {
+    const start = `${year}-01-01`;
+    const end = `${Number(year) + 1}-01-01`;
+    parts.push("(begin_date >= ? AND begin_date < ?)");
+    bindings.push(start, end);
+  }
+  return { sql: `(${parts.join(" OR ")})`, bindings };
+}
+
+async function handleBeginYears(db, cors) {
+  const now = Date.now();
+  if (beginYearsCache && now - beginYearsFetchedAt < BEGIN_YEARS_CACHE_TTL_MS) {
+    return jsonResponse({ years: beginYearsCache }, 200, cors);
+  }
+  try {
+    const session = db.withSession();
+    const rows = await session
+      .prepare(
+        `SELECT DISTINCT substr(begin_date, 1, 4) AS year
+         FROM h1b_wages
+         WHERE begin_date IS NOT NULL AND length(begin_date) >= 4
+         ORDER BY year DESC`
+      )
+      .all();
+    const years = (rows.results || [])
+      .map((r) => String(r.year || "").trim())
+      .filter((y) => YEAR_TOKEN_RE.test(y));
+    beginYearsCache = years;
+    beginYearsFetchedAt = now;
+    return jsonResponse({ years }, 200, cors);
+  } catch (err) {
+    logError(null, "Begin years handler failed", err);
+    return jsonResponse({ error: "Failed to load years." }, 500, cors);
+  }
 }
 
 /** Escape `%`, `_`, `\` for SQL LIKE with ESCAPE '\' */
@@ -836,9 +902,12 @@ async function handleSearch(params, db, cors, env, ctx, request) {
     locationKey = locationNorm;
   }
   const jobMatch = resolvedJobMatch(params, employerNorm, jobNorm);
+  const years = resolvedSearchYears(params);
+  const yearKey = yearsCacheKey(years);
+  const yearClause = beginDateYearClause(years);
 
   const cacheVer = searchCacheVersion(env);
-  const kvKey = buildSearchCacheKey(cacheVer, employer, job, locationKey, sort, dir, page, pageSize, jobMatch);
+  const kvKey = buildSearchCacheKey(cacheVer, employer, job, locationKey, sort, dir, page, pageSize, jobMatch, yearKey);
   const cacheUrl = new Request(`https://cache.internal/${encodeURIComponent(kvKey)}`);
   const cf = request?.cf;
   const visitorCity = sanitizeLabel(cf?.city || cf?.regionCode || cf?.country || "unknown");
@@ -847,6 +916,7 @@ async function handleSearch(params, db, cors, env, ctx, request) {
     job: job || null,
     location: location || null,
     job_match: jobMatch,
+    year: yearKey,
     sort,
     dir,
     page,
@@ -890,6 +960,10 @@ async function handleSearch(params, db, cors, env, ctx, request) {
   if (employerNorm) {
     where.push("employer_name = ?");
     bindings.push(employerNorm);
+  }
+  if (yearClause) {
+    where.push(yearClause.sql);
+    bindings.push(...yearClause.bindings);
   }
   if (jobNorm) {
     if (jobMatch === "contains") {
@@ -970,6 +1044,7 @@ async function handleSearch(params, db, cors, env, ctx, request) {
           has_job: !!jobNorm,
           has_location: !!locationNorm,
           job_match: jobMatch,
+          year: yearKey,
           sort,
           dir,
           page,

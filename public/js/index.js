@@ -31,6 +31,7 @@ let totalCount      = 0;
 let hasSearched     = false;
 let sortCol         = "wage_rate_of_pay_from";
 let sortDir         = "DESC";
+let selectedYears   = [];
 
 let pageResults    = [];
 let filterEmp      = "";
@@ -155,6 +156,7 @@ async function fetchPage(emp, job, loc) {
     employer: empT, job: jobT, location: locT,
     page: currentPage, pageSize: currentPageSize, sort: sortCol, dir: sortDir,
   });
+  if (selectedYears.length) params.set("year", selectedYears.slice().sort().join(","));
   if (empT && jobT && !selJob) params.set("job_match", "contains");
   const res = await fetch(`/api/search?${params}`, {
     credentials: "include",
@@ -401,9 +403,68 @@ function bindRowClicks() {
   });
 }
 
+function yearFilterIsAll() {
+  return selectedYears.length === 0;
+}
+
+function syncYearChips() {
+  document.querySelectorAll(".year-btn").forEach((btn) => {
+    const value = btn.dataset.year || "all";
+    const active = value === "all" ? yearFilterIsAll() : selectedYears.includes(value);
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+function setYearFilterAll() {
+  selectedYears = [];
+  syncYearChips();
+}
+
+function toggleYearFilter(year) {
+  if (year === "all") {
+    setYearFilterAll();
+    return;
+  }
+  if (selectedYears.includes(year)) {
+    selectedYears = selectedYears.filter((y) => y !== year);
+  } else {
+    selectedYears = selectedYears.concat(year);
+  }
+  if (!selectedYears.length) selectedYears = [];
+  syncYearChips();
+}
+
+function renderYearChips(years) {
+  const host = $("yearFilter");
+  if (!host) return;
+  const chips = [`<button type="button" class="year-btn${yearFilterIsAll() ? " active" : ""}" data-year="all" aria-pressed="${yearFilterIsAll() ? "true" : "false"}">All</button>`];
+  (years || []).forEach((year) => {
+    const active = selectedYears.includes(year);
+    chips.push(`<button type="button" class="year-btn${active ? " active" : ""}" data-year="${year}" aria-pressed="${active ? "true" : "false"}">${year}</button>`);
+  });
+  host.innerHTML = `<span class="year-filter-label">Year</span>${chips.join("")}`;
+}
+
+async function loadYearChips() {
+  try {
+    const res = await fetch("/api/years", {
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const years = Array.isArray(data.years) ? data.years.map(String) : [];
+    renderYearChips(years);
+  } catch (_) {
+    /* Keep the default All chip if years cannot be loaded. */
+  }
+}
+
 function clearSearch() {
   empInput.value = ""; jobInput.value = ""; locInput.value = "";
   hasSearched = false; currentPage = 1; totalCount = 0;
+  setYearFilterAll();
   $("resultsWrap").classList.remove("show");
   updateClearBtn();
 }
@@ -540,9 +601,27 @@ function updateClearBtn() {
 $("clearBtn").addEventListener("click", () => {
   empInput.value = ""; jobInput.value = ""; locInput.value = "";
   hasSearched = false; currentPage = 1; totalCount = 0;
+  setYearFilterAll();
   $("resultsWrap").classList.remove("show");
   updateClearBtn();
 });
+
+$("yearFilter")?.addEventListener("click", async (ev) => {
+  const btn = ev.target.closest(".year-btn");
+  if (!btn) return;
+  const next = btn.dataset.year || "all";
+  const before = selectedYears.slice().sort().join(",");
+  toggleYearFilter(next);
+  const after = selectedYears.slice().sort().join(",");
+  if (before === after) return;
+  if (!hasSearched) return;
+  if (!empInput.value.trim() && !jobInput.value.trim() && !locInput.value.trim()) return;
+  currentPage = 1;
+  $("errorBox").classList.add("hidden");
+  await runPage();
+});
+
+loadYearChips();
 
 const popularContainer = document.querySelector(".popular");
 POPULAR.forEach(item => {
