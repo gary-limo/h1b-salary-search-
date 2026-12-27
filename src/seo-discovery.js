@@ -11,8 +11,6 @@ const HTML_CACHE = "public, max-age=1800";
 
 const STATIC_SITEMAP_PATHS = [
   "/",
-  "/insights/",
-  "/insights/list-of-h1b-concurrent-employers-2026/",
   "/reach-out",
 ];
 
@@ -189,8 +187,6 @@ function browseShell({ title, description, canonical, jsonLd, bodyHtml }) {
   <div class="nav-dot"></div>
   <a href="/" class="nav-brand">H1B<span class="nav-accent">Search</span></a>
   <div class="nav-links">
-    <a href="/insights/" class="nav-link">Insights</a>
-    <span class="nav-sep" aria-hidden="true">·</span>
     <a href="/employers/" class="nav-link">Employers</a>
     <span class="nav-sep" aria-hidden="true">·</span>
     <a href="/" class="nav-link">Salary search</a>

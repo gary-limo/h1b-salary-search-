@@ -33,8 +33,8 @@ const SORTABLE = new Set([
   "end_date",
 ]);
 
-const BLOCKED_PREFIXES = ["/src/", "/scripts/", "/migrations/"];
-const BLOCKED_PATHS = new Set(["/suggestions_index.json"]);
+const BLOCKED_PREFIXES = ["/src/", "/scripts/", "/migrations/", "/insights"];
+const BLOCKED_PATHS = new Set(["/suggestions_index.json", "/css/insights.css"]);
 
 const SUGGESTIONS_INDEX_KEY = "suggestions_index.json";
 
@@ -561,15 +561,6 @@ async function serveH1bEmployerPage(request, env, slug) {
   return new Response(html, { status: 200, headers });
 }
 
-/** Pretty URLs for static insights articles: /insights/ and /insights/<slug>/ → public/insights/.../index.html */
-function insightsHtmlPath(pathname) {
-  const p = pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
-  if (p === "/insights") return "/insights/index.html";
-  const m = p.match(/^\/insights\/([a-zA-Z0-9][a-zA-Z0-9-]*)$/);
-  if (m) return `/insights/${m[1]}/index.html`;
-  return null;
-}
-
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -678,16 +669,6 @@ export default {
       }
 
       return jsonResponse({ error: "Not found" }, 404, cors);
-    }
-
-    const insightsPath = insightsHtmlPath(url.pathname);
-    if (insightsPath && env.ASSETS) {
-      const assetUrl = new URL(request.url);
-      assetUrl.pathname = insightsPath;
-      const insightsRes = await env.ASSETS.fetch(new Request(assetUrl.toString(), request));
-      if (insightsRes.ok || insightsRes.status === 304) {
-        return insightsRes;
-      }
     }
 
     const h1bEmpSlug = h1bEmployerSlugFromPath(url.pathname);

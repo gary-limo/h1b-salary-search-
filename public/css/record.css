@@ -9,8 +9,6 @@ nav{position:sticky;top:0;z-index:50;background:rgba(27,42,74,.97);backdrop-filt
 .nav-title{color:#fff;font-weight:700;font-size:15px;letter-spacing:-.3px}
 .nav-accent{color:#C4A35A}
 .nav-right{margin-left:auto;display:flex;align-items:center;gap:14px;flex-shrink:0}
-.nav-insights{color:#B8A062;text-decoration:none;font-size:13px;font-weight:500}
-.nav-insights:hover{color:#fff;text-decoration:underline}
 .nav-back{color:#C4A35A;text-decoration:none;font-size:13px;font-weight:500;display:flex;align-items:center;gap:5px}
 .nav-back:hover{color:#fff}
 

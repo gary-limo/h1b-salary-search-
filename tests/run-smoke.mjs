@@ -400,10 +400,8 @@ async function main() {
   await assertAsset("/", "asset");
   await assertAsset("/index.html", "asset");
   await assertAsset("/favicon.svg", "asset");
-  await assertAsset("/insights/", "insights");
-  await assertAsset("/insights/list-of-h1b-concurrent-employers-2026/", "insights");
   await assertAsset("/reach-out", "reach-out");
-  log(`\n  ✓ Assets OK (5 requests above)`);
+  log(`\n  ✓ Assets OK (4 requests above)`);
 
   log(`\n  === /h1b-employer/:slug (15 cases: random DB slugs + trailing slash + bogus 404s) ===`);
   const d1Path = findLocalD1DbPath();
@@ -479,8 +477,11 @@ async function main() {
     throw new Error(`GET /sitemap-static.xml → HTTP ${smStaticRes.status}`);
   }
   const smStaticBody = await smStaticRes.text();
-  if (!smStaticBody.includes("<urlset") || !smStaticBody.includes("/insights/")) {
-    throw new Error("sitemap-static.xml: expected urlset with /insights/");
+  if (!smStaticBody.includes("<urlset") || !smStaticBody.includes("/reach-out")) {
+    throw new Error("sitemap-static.xml: expected urlset with /reach-out");
+  }
+  if (smStaticBody.includes("/insights")) {
+    throw new Error("sitemap-static.xml: Insights URLs should be removed");
   }
 
   const smEmpRes = await fetch(new URL("/sitemap-employers-1.xml", BASE));
